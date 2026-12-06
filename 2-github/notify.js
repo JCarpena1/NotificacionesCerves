@@ -3,7 +3,7 @@ const admin = require("firebase-admin");
 admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
 const db = admin.firestore(), FV = admin.firestore.FieldValue;
 const APP_URL = process.env.APP_URL || "https://cerves-2ecdc.web.app/";
-const TIPOS = ["c", "q", "t", "m", "cb"];
+const TIPOS = ["c", "q", "t", "m", "cb", "ch"];
 const pad = n => String(n).padStart(2, "0");
 const pd = s => new Date(s + "T12:00:00");
 const fd = x => x.getFullYear() + "-" + pad(x.getMonth() + 1) + "-" + pad(x.getDate());
