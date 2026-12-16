@@ -1,7 +1,7 @@
-name: Notificaciones
+name: Notificaciones y combates
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 concurrency:
   group: notify
@@ -21,7 +21,13 @@ jobs:
           cache: npm
           cache-dependency-path: 2-github/package-lock.json
       - run: npm ci
-      - run: node notify.js
+      - name: Resolver combates
+        run: node battles.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          APP_URL: ${{ vars.APP_URL }}
+      - name: Notificaciones
+        run: node notify.js
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           APP_URL: ${{ vars.APP_URL }}
