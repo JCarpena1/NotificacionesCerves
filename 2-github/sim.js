@@ -34,4 +34,15 @@ function simulate(A, D, rnd) {
   else { const r0 = pool[0] / max[0], r1 = pool[1] / max[1]; win = r0 === r1 ? (rnd() < 0.5 ? 0 : 1) : (r0 > r1 ? 0 : 1); }
   return { ev, win, dealt, taken: [dealt[1], dealt[0]], pool, max };
 }
-module.exports = { simulate, derive, K };
+// Generador pseudoaleatorio determinista: misma semilla => mismo combate (cliente y servidor)
+function seedRnd(str) {
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+  h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909);
+  let a = (h ^ (h >>> 16)) >>> 0;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const reward = (win, myLv, opLv) => Math.round((win ? 400 : 150) * clamp(1 + 0.1 * (opLv - myLv), 0.6, 1.5));
+const hpLoss = (win, taken) => (win ? clamp(Math.round(taken * 0.3), 1, 15) : clamp(Math.round(taken * 0.5) + 5, 8, 35));
+module.exports = { simulate, derive, K, seedRnd, reward, hpLoss };
