@@ -1,13 +1,11 @@
 // Resuelve los combates PvP pendientes. Se ejecuta en GitHub Actions con permisos de administrador:
 // ni los resultados, ni el daño, ni la XP, ni los límites diarios pueden ser manipulados desde el navegador.
 const admin = require("firebase-admin");
-const crypto = require("crypto");
-const { simulate } = require("./sim.js");
+const { simulate, seedRnd, reward, hpLoss } = require("./sim.js");
 if (!admin.apps.length) admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
 const db = admin.firestore();
 const LIM = 3, DECAY = 15 / 24, MAXLOG = 40;
 const ML = { c: 250, q: 200, t: 330, m: 500, cb: 300, ch: 40, cp: 50 };
-const rnd = () => crypto.randomInt(0, 2 ** 31) / 2 ** 31;
 const dayKey = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(new Date());
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const lvlOf = xp => Math.floor(Math.sqrt(xp / 2000)) + 1;
@@ -32,8 +30,6 @@ function attrsFor(a, points) { // recorta atributos al máximo permitido por el 
   return o;
 }
 const dayCtr = (c, today) => (c.day === today ? { atk: c.atk || 0, def: c.def || 0 } : { atk: 0, def: 0 });
-const reward = (win, myLv, opLv) => Math.round((win ? 400 : 150) * clamp(1 + 0.1 * (opLv - myLv), 0.6, 1.5));
-const hpLoss = (win, taken) => (win ? clamp(Math.round(taken * 0.3), 1, 15) : clamp(Math.round(taken * 0.5) + 5, 8, 35));
 
 async function resolve(ch) {
   const aid = ch.aid, did = ch.did, now = Date.now(), today = dayKey();
@@ -58,12 +54,21 @@ async function resolve(ch) {
     if (hpD <= 0) return reject("La mascota de " + sd.name + " está muerta.");
     const xpA = feedXp(sa) + (ca.xp || 0), xpD = feedXp(sd) + (cd.xp || 0), lvA = lvlOf(xpA), lvD = lvlOf(xpD);
     const atA = attrsFor(S.aa.exists ? S.aa.data() : {}, 5 + lvA - 1), atD = attrsFor(S.ad.exists ? S.ad.data() : {}, 5 + lvD - 1);
-    const r = simulate({ lvl: lvA, hp: hpA, at: atA }, { lvl: lvD, hp: hpD, at: atD }, rnd);
+    // La semilla sale de la hora del servidor al crear el desafío: el atacante no puede elegirla.
+    // Si los datos que usó la app para la vista previa coinciden con los reales, el resultado oficial es idéntico.
+    const seed = ch.aid + "|" + ch.did + "|" + ch.ts.seconds + "|" + ch.ts.nanoseconds;
+    const pick = (real, prov) => {
+      if (!prov) return real;
+      const same = prov.l === real.lvl && ["f", "a", "v", "d"].every(k => prov[k] === real.at[k]) && Math.abs(prov.h - real.hp) <= 4 && prov.h >= 0 && prov.h <= 100;
+      return same ? { lvl: real.lvl, hp: prov.h, at: real.at } : real;
+    };
+    const pA = pick({ lvl: lvA, hp: hpA, at: atA }, ch.s && ch.s.a), pD = pick({ lvl: lvD, hp: hpD, at: atD }, ch.s && ch.s.d);
+    const r = simulate(pA, pD, seedRnd(seed));
     const winA = r.win === 0;
     const lossA = hpLoss(winA, r.taken[0]), lossD = hpLoss(!winA, r.taken[1]);
     const gainA = reward(winA, lvA, lvD), gainD = reward(!winA, lvD, lvA);
     const bref = db.collection("battles").doc();
-    const battle = { ts: now, day: today, aid, did, an: sa.name, dn: sd.name, al: lvA, dl: lvD, aat: atA, dat: atD, ahp: Math.round(hpA), dhp: Math.round(hpD),
+    const battle = { ts: now, day: today, aid, did, an: sa.name, dn: sd.name, al: lvA, dl: lvD, aat: atA, dat: atD, ahp: Math.round(pA.hp), dhp: Math.round(pD.hp),
       a0: r.max[0], d0: r.max[1], ev: r.ev, win: winA ? "a" : "d", dealtA: r.dealt[0], dealtD: r.dealt[1], lossA, lossD, xpA: gainA, xpD: gainD };
     tx.set(bref, battle);
     const upd = (c, k, side) => ({ ...c, day: today, atk: k.atk + (side === "a" ? 1 : 0), def: k.def + (side === "d" ? 1 : 0), note: c.note || null });
