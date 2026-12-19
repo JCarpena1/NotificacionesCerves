@@ -71,6 +71,15 @@ function logros(d) {
       });
     });
   }
+  // Combates nuevos (se resuelven al instante en la app): aquí solo se avisa por push a quien fue atacado
+  let bt = (prev && prev.bt) || Date.now();
+  if (prev) {
+    const bs = await db.collection("battles").where("ts", ">", admin.firestore.Timestamp.fromMillis(bt)).orderBy("ts").limit(30).get();
+    bs.docs.forEach(d => {
+      const b = d.data(), ms = b.ts.toMillis(); if (ms > bt) bt = ms;
+      push(b.did, "⚔️ " + b.an + " atacó a tu mascota: " + (b.win === "a" ? "has perdido" : "¡has ganado!") + " (−" + b.lossD + " vida, +" + b.xpD + " XP)");
+    });
+  }
   users.forEach(u => { everAch[u.id] = [...new Set([...(everAch[u.id] || []), ...u.ach.map(l => l.id)])]; });
 
   const tokens = {}; tk.docs.forEach(d => (tokens[d.id] = d.data().t || []));
@@ -89,6 +98,6 @@ function logros(d) {
       console.log("Enviado a", uid, "ok:", r.successCount, "fallos:", r.failureCount);
     } catch (e) { console.error("Error enviando a", uid, e.message); }
   }
-  await db.doc("meta/notify").set({ rank, ach: everAch, updated: new Date().toISOString() });
+  await db.doc("meta/notify").set({ rank, bt, ach: everAch, updated: new Date().toISOString() });
   console.log("Listo. Usuarios:", users.length, "avisos:", Object.keys(msgs).length);
 })().catch(e => { console.error(e); process.exit(1); });
